@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RAG Q&A — Ask Your Documents</title>
+  <style>
+    :root { color-scheme: light dark; }
+    body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+    h1 { font-size: 1.5rem; }
+    section { border: 1px solid #8883; border-radius: 12px; padding: 1rem; margin: 1rem 0; }
+    input, textarea, button { font: inherit; padding: .5rem; border-radius: 8px; border: 1px solid #8886; width: 100%; box-sizing: border-box; }
+    button { background: #4f46e5; color: #fff; border: 0; cursor: pointer; margin-top: .5rem; }
+    button:hover { opacity: .9; }
+    .row { display: flex; gap: .5rem; }
+    #answer { white-space: pre-wrap; }
+    .muted { color: #8888; font-size: .85rem; }
+  </style>
+</head>
+<body>
+  <h1>📚 RAG Q&A — Ask Your Documents</h1>
+  <p class="muted">FastAPI · pgvector · Claude — upload a PDF, then ask questions grounded in it.</p>
+
+  <section>
+    <h2>1. Upload a document</h2>
+    <input type="file" id="file" accept="application/pdf" />
+    <button onclick="ingest()">Ingest PDF</button>
+    <p id="ingestStatus" class="muted"></p>
+  </section>
+
+  <section>
+    <h2>2. Ask a question</h2>
+    <div class="row">
+      <input type="text" id="question" placeholder="e.g. What is the refund policy?" />
+      <button style="width:auto" onclick="ask()">Ask</button>
+    </div>
+    <p id="answer"></p>
+    <p id="sources" class="muted"></p>
+  </section>
+
+  <script>
+    async function ingest() {
+      const f = document.getElementById('file').files[0];
+      const status = document.getElementById('ingestStatus');
+      if (!f) { status.textContent = 'Choose a PDF first.'; return; }
+      status.textContent = 'Ingesting…';
+      const fd = new FormData();
+      fd.append('file', f);
+      const r = await fetch('/ingest', { method: 'POST', body: fd });
+      const j = await r.json();
+      status.textContent = r.ok ? `Indexed ${j.ingested_chunks} chunks ✓` : `Error: ${j.detail}`;
+    }
+
+    async function ask() {
+      const q = document.getElementById('question').value;
+      const ans = document.getElementById('answer');
+      const src = document.getElementById('sources');
+      ans.textContent = 'Thinking…'; src.textContent = '';
+      const r = await fetch('/ask', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: q })
+      });
+      const j = await r.json();
+      if (!r.ok) { ans.textContent = `Error: ${j.detail}`; return; }
+      ans.textContent = j.answer;
+      if (j.sources?.length) {
+        src.textContent = 'Sources: ' + j.sources.map(s => `${s.source} (${s.score})`).join(', ');
+      }
+    }
+  </script>
+</body>
+</html>
